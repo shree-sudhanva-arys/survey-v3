@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   STEPS, PROGRESS, Q1_OPTIONS, CITIES, Q4_OPTIONS, Q4_LAST, Q7_OPTIONS, Q7_LAST, Q7B_OPTIONS,
-  Q8_OPTIONS, Q10_OPTIONS, CONSENT_TEXT,
+  Q8_OPTIONS, Q10_OPTIONS, CONSENT_TEXT, DEFAULT_SETTINGS,
 } from './config.js';
 import {
-  getSettings, getResponses, upsertResponse, saveContact, phoneTaken, getDeviceId, uid,
-  getDraftId, setDraftId, isDone, markDone, canStart, noteStart,
+  getDeviceId, getDraftId, setDraftId, isDone, markDone, clearLocalSurveyState,
 } from './lib/store.js';
+import {
+  initSurvey, startSurvey, queueProgress, flushProgress, completeSurvey, resetSurvey,
+} from './lib/api.js';
 import { shuffle, inr, lakh, deviceType } from './lib/util.js';
 
-const WEEK = 7 * 24 * 3600 * 1000;
 const NO_BACK = ['intro', 'q1', 'reveal', 'q5', 'thanks'];
 
 function Logo() {
@@ -94,57 +95,104 @@ function Scale({ value, onPick, lo, hi }) {
   );
 }
 
-function newResponse() {
-  const params = new URLSearchParams(window.location.search);
-  return {
-    id: uid(),
-    deviceId: getDeviceId(),
-    status: 'started',
-    startedAt: Date.now(),
-    updatedAt: Date.now(),
-    completedAt: null,
-    durationSec: null,
-    src: params.get('src') || '',
-    device: deviceType(),
-    geared: null,
-    cls: null,
-    step: 'q1',
-    reached: ['q1'],
-    answers: {},
-    q9: { start: null, trail: [] },
-    orders: {},
-    timings: {},
-    flags: [],
-  };
-}
-
-function loadInitial() {
-  if (isDone()) return { gate: 'done' };
-  if (getSettings().paused) return { gate: 'paused' };
-  const id = getDraftId();
-  if (id) {
-    const r = getResponses().find((x) => x.id === id);
-    if (r && r.status !== 'completed' && Date.now() - r.updatedAt < WEEK) return { resume: r };
-  }
-  return { gate: null };
-}
-
 export default function Survey() {
-  const settings = useMemo(getSettings, []);
-  const init = useMemo(loadInitial, []);
-  const [gate, setGate] = useState(init.gate || null);
-  const [r, setR] = useState(init.resume || null);
-  const [step, setStep] = useState(init.resume ? init.resume.step : 'intro');
-  const rRef = useRef(r);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [gate, setGate] = useState(null);
+  const [r, setR] = useState(null);
+  const [step, setStep] = useState('intro');
+  const [starting, setStarting] = useState(false);
+  const [startErr, setStartErr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitErr, setSubmitErr] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const rRef = useRef(null);
   const enteredAt = useRef(Date.now());
   const hp = useRef('');
   const nextHandler = useRef(null);
+  const navTimer = useRef(null);
+  const canTestReset = import.meta.env.DEV || new URLSearchParams(window.location.search).get('test') === '1';
 
-  const persist = useCallback((next) => {
-    rRef.current = next;
-    setR(next);
-    if (hp.current) return; // honeypot tripped: keep nothing
-    upsertResponse(next);
+  const handleResetTest = async () => {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      if (navTimer.current) {
+        clearTimeout(navTimer.current);
+        navTimer.current = null;
+      }
+      await resetSurvey(getDeviceId());
+    } catch (err) {
+      console.warn('Reset request failed:', err.message);
+    } finally {
+      clearLocalSurveyState();
+      rRef.current = null;
+      setR(null);
+      setGate(null);
+      setStep('intro');
+      setStartErr('');
+      setSubmitErr('');
+      setResetting(false);
+      load();
+    }
+  };
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadErr('');
+    try {
+      if (isDone()) {
+        setGate('done');
+        return;
+      }
+      const deviceId = getDeviceId();
+      const draftId = getDraftId();
+      const data = await initSurvey(deviceId, draftId);
+      if (data.settings) setSettings((prev) => ({ ...prev, ...data.settings }));
+      if (data.gate) {
+        if (data.gate === 'done') markDone(draftId || 'done');
+        setGate(data.gate);
+      } else if (data.resume) {
+        setDraftId(data.resume.id);
+        rRef.current = data.resume;
+        setR(data.resume);
+        setStep(data.resume.step || 'q1');
+        enteredAt.current = Date.now();
+      }
+    } catch (err) {
+      setLoadErr(err.message || 'Could not load survey. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Flush any debounced partial saves if the rider leaves or backgrounds the tab.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushProgress();
+    };
+    const onPageHide = () => flushProgress();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, []);
+
+  const syncRemote = useCallback((doc, patch, immediate = false) => {
+    if (!doc || hp.current) return;
+    queueProgress({
+      id: doc.id,
+      deviceId: doc.deviceId,
+      website: hp.current,
+      patch,
+    }, immediate);
   }, []);
 
   // Close out time on the current screen and add it to the response.
@@ -154,17 +202,26 @@ export default function Survey() {
     return { ...cur.timings, [step]: (cur.timings[step] || 0) + t };
   };
 
-  const update = useCallback((patch) => {
+  const update = useCallback((patch, immediate = false) => {
     const cur = rRef.current;
-    persist({ ...cur, ...patch, updatedAt: Date.now() });
-  }, [persist]);
+    if (!cur) return;
+    const next = { ...cur, ...patch, updatedAt: Date.now() };
+    rRef.current = next;
+    setR(next);
+    syncRemote(next, patch, immediate);
+  }, [syncRemote]);
 
   const go = (to, patch = {}) => {
     const cur = rRef.current;
     const reached = cur.reached.includes(to) ? cur.reached : [...cur.reached, to];
-    persist({ ...cur, ...patch, timings: closeTiming(cur), step: to, reached, updatedAt: Date.now() });
+    const timings = closeTiming(cur);
+    const fullPatch = { ...patch, timings, step: to, reached };
+    const next = { ...cur, ...fullPatch, updatedAt: Date.now() };
+    rRef.current = next;
+    setR(next);
     setStep(to);
     window.scrollTo(0, 0);
+    syncRemote(next, fullPatch, true);
   };
 
   const advance = (patch = {}, answers = {}) => {
@@ -182,14 +239,24 @@ export default function Survey() {
   const pickAndGo = (key, val, patch = {}) => {
     const cur = rRef.current;
     const answers = { ...cur.answers, [key]: val };
-    update({ ...patch, answers });
-    setTimeout(() => advance({ ...patch }, { [key]: val }), 180);
+    const next = { ...cur, ...patch, answers, updatedAt: Date.now() };
+    rRef.current = next;
+    setR(next);
+    if (navTimer.current) clearTimeout(navTimer.current);
+    navTimer.current = setTimeout(() => {
+      navTimer.current = null;
+      advance({ ...patch }, { [key]: val });
+    }, 180);
   };
 
   const back = () => {
+    if (navTimer.current) {
+      clearTimeout(navTimer.current);
+      navTimer.current = null;
+    }
     const cur = rRef.current;
     if (step === 'q9' && cur.q9.trail.length > 0) {
-      update({ q9: { ...cur.q9, trail: cur.q9.trail.slice(0, -1) } });
+      update({ q9: { ...cur.q9, trail: cur.q9.trail.slice(0, -1) } }, true);
       return;
     }
     const to = STEPS[STEPS.indexOf(step) - 1];
@@ -227,34 +294,94 @@ export default function Survey() {
     return order;
   };
 
-  const start = () => {
-    if (!canStart()) {
-      setGate('limited');
-      return;
+  const start = async () => {
+    if (starting) return;
+    setStarting(true);
+    setStartErr('');
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const res = await startSurvey({
+        deviceId: getDeviceId(),
+        src: params.get('src') || '',
+        device: deviceType(),
+        website: hp.current,
+      });
+      const fresh = res.response;
+      if (!hp.current) setDraftId(fresh.id);
+      rRef.current = fresh;
+      setR(fresh);
+      enteredAt.current = Date.now();
+      setStep('q1');
+      window.scrollTo(0, 0);
+    } catch (err) {
+      if (err.code === 'paused' || err.code === 'done' || err.code === 'limited') {
+        if (err.code === 'done') markDone(getDraftId() || 'done');
+        setGate(err.code);
+      } else {
+        setStartErr(err.message || 'Could not start survey. Please try again.');
+      }
+    } finally {
+      setStarting(false);
     }
-    noteStart();
-    const fresh = newResponse();
-    setDraftId(fresh.id);
-    persist(fresh);
-    enteredAt.current = Date.now();
-    setStep('q1');
   };
 
-  const finish = (contact) => {
-    const cur = rRef.current;
-    const now = Date.now();
-    const durationSec = Math.round((now - cur.startedAt) / 1000);
-    const flags = [...cur.flags];
-    if (durationSec < 60) flags.push('fast_under_60s');
-    if (contact && contact.phone && phoneTaken(contact.phone, cur.id)) flags.push('duplicate_phone');
-    if (contact) saveContact({ responseId: cur.id, ...contact });
-    markDone(cur.id);
-    go('thanks', { status: 'completed', completedAt: now, durationSec, flags });
+  const finish = async (contact) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitErr('');
+    try {
+      const cur = rRef.current;
+      const timings = closeTiming(cur);
+      const reached = cur.reached.includes('thanks') ? cur.reached : [...cur.reached, 'thanks'];
+      const res = await completeSurvey({
+        id: cur.id,
+        deviceId: cur.deviceId,
+        website: hp.current,
+        patch: {
+          answers: cur.answers,
+          q9: cur.q9,
+          orders: cur.orders,
+          timings,
+          reached,
+        },
+        contact,
+      });
+      if (!hp.current) markDone(cur.id);
+      const doneDoc = res.response || { ...cur, status: 'completed', step: 'thanks', reached, timings };
+      rRef.current = doneDoc;
+      setR(doneDoc);
+      setStep('thanks');
+      window.scrollTo(0, 0);
+    } catch (err) {
+      console.error('[survey submit error]', err);
+      if (err.code === 'done') {
+        markDone(getDraftId() || 'done');
+        setGate('done');
+      } else {
+        setSubmitErr(err.message || 'Could not submit survey. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  if (gate === 'done') return <Shell footer><Msg title="You've already answered." body="One response per device. Thank you." /></Shell>;
-  if (gate === 'paused') return <Shell footer><Msg title="This survey is paused." body="Please check back soon." /></Shell>;
-  if (gate === 'limited') return <Shell footer><Msg title="Too many attempts." body="Please try again in an hour." /></Shell>;
+  const resetProp = canTestReset ? { onReset: handleResetTest, resetting } : {};
+
+  if (loading) return <Shell footer {...resetProp}><Msg title="Loading..." body="" /></Shell>;
+  if (loadErr) {
+    return (
+      <Shell footer {...resetProp}>
+        <Logo />
+        <div className="grow" />
+        <h1>Connection error</h1>
+        <p className="muted">{loadErr}</p>
+        <button type="button" className="cta" onClick={load}>Retry</button>
+      </Shell>
+    );
+  }
+  if (gate === 'done') return <Shell footer {...resetProp}><Msg title="You've already answered." body="One response per device. Thank you." /></Shell>;
+  if (gate === 'paused') return <Shell footer {...resetProp}><Msg title="This survey is paused." body="Please check back soon." /></Shell>;
+  if (gate === 'limited') return <Shell footer {...resetProp}><Msg title="Too many attempts." body="Please try again in an hour." /></Shell>;
 
   const cls = r?.cls || '150-200';
   const vals = settings.values[cls] || settings.values['150-200'];
@@ -273,7 +400,10 @@ export default function Survey() {
         <Logo />
         <div className="grow" />
         <h1>10 questions. 3 minutes. We're building this for you.</h1>
-        <button className="cta" onClick={start}>Start Survey</button>
+        {startErr && <p className="err">{startErr}</p>}
+        <button className="cta" disabled={starting} onClick={start}>
+          {starting ? 'Starting...' : 'Start Survey'}
+        </button>
         <div className="grow" />
       </>
     );
@@ -390,12 +520,21 @@ export default function Survey() {
           options={list}
           value={a.q7}
           onPick={(id) => {
+            if (navTimer.current) {
+              clearTimeout(navTimer.current);
+              navTimer.current = null;
+            }
             if (id === 'petrol') {
-              update({ answers: { ...a, q7: id } });
+              update({ answers: { ...a, q7: id } }, true);
             } else {
               const { q7b, ...rest } = a;
-              update({ answers: { ...rest, q7: id } });
-              setTimeout(() => advance({}, { q7: id }), 180);
+              const next = { ...rRef.current, answers: { ...rest, q7: id }, updatedAt: Date.now() };
+              rRef.current = next;
+              setR(next);
+              navTimer.current = setTimeout(() => {
+                navTimer.current = null;
+                advance({}, { q7: id });
+              }, 180);
             }
           }}
         />
@@ -406,8 +545,14 @@ export default function Survey() {
               options={Q7B_OPTIONS}
               value={a.q7b}
               onPick={(id) => {
-                update({ answers: { ...a, q7: 'petrol', q7b: id } });
-                setTimeout(() => advance({}, { q7: 'petrol', q7b: id }), 180);
+                if (navTimer.current) clearTimeout(navTimer.current);
+                const next = { ...rRef.current, answers: { ...a, q7: 'petrol', q7b: id }, updatedAt: Date.now() };
+                rRef.current = next;
+                setR(next);
+                navTimer.current = setTimeout(() => {
+                  navTimer.current = null;
+                  advance({}, { q7: 'petrol', q7b: id });
+                }, 180);
               }}
             />
           </div>
@@ -442,17 +587,26 @@ export default function Survey() {
       price = steps[nextIdx(t.price, t.answer)];
     }
     const answer = (ans) => {
+      if (navTimer.current) {
+        clearTimeout(navTimer.current);
+        navTimer.current = null;
+      }
       const trail = [...q9.trail, { price, answer: ans }];
       const base = { ...rRef.current.q9, start: start9, trail };
       if (trail.length === 1) {
         const ni = nextIdx(price, ans);
         if (ni >= 0 && ni < steps.length) {
-          update({ q9: base });
+          update({ q9: base }, true);
           return;
         }
       }
-      update({ q9: base });
-      setTimeout(() => advance({ q9: base }), 180);
+      const next = { ...rRef.current, q9: base, updatedAt: Date.now() };
+      rRef.current = next;
+      setR(next);
+      navTimer.current = setTimeout(() => {
+        navTimer.current = null;
+        advance({ q9: base });
+      }, 180);
     };
     body = (
       <>
@@ -466,10 +620,11 @@ export default function Survey() {
   }
 
   if (step === 'q10') {
-    body = <Q10 key="q10" a={a} setAnswer={setAnswer} onNothing={() => pickAndGo('q10', 'Nothing')}
+    body = <Q10 key="q10" a={a} setAnswer={(k, v) => update({ answers: { ...rRef.current.answers, [k]: v } }, true)}
+      submitting={submitting} submitErr={submitErr}
       onDone={(contact) => {
         finish(contact);
-      }} setNext={(fn) => { nextHandler.current = fn; }} hp={hp} />;
+      }} setNext={(fn) => { nextHandler.current = fn; }} />;
   }
 
   if (step === 'thanks') {
@@ -486,21 +641,24 @@ export default function Survey() {
       label={qn ? `Question ${qn[1]}` : ''}
       footer={isHero}
       topAlign={step === 'q2'}
+      {...resetProp}
     >
       {body}
-      <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website"
+      <input className="hp" tabIndex={-1} autoComplete="new-password" aria-hidden="true" name="arys_hp_field"
+        data-lpignore="true" data-1p-ignore="true"
         onChange={(e) => { hp.current = e.target.value; }} />
     </Shell>
   );
 }
 
-function Q10({ a, setAnswer, onNothing, onDone, setNext }) {
+function Q10({ a, setAnswer, onDone, setNext, submitting, submitErr }) {
   const [c, setC] = useState({ name: '', phone: '', email: '', consent: false });
   const [err, setErr] = useState('');
+  const nothingTimer = useRef(null);
   const picked = a.q10;
   const wantsContact = picked && picked !== 'Nothing';
   const submit = () => {
-    if (!picked) return;
+    if (!picked || submitting) return;
     const phone = c.phone.replace(/\D/g, '').slice(-10);
     const any = c.name.trim() || c.phone.trim() || c.email.trim();
     if (c.phone.trim() && phone.length !== 10) return setErr('Enter a 10-digit phone number.');
@@ -510,6 +668,7 @@ function Q10({ a, setAnswer, onNothing, onDone, setNext }) {
     onDone(any ? { name: c.name.trim(), phone: c.phone.trim() ? phone : '', email: c.email.trim(), consentAt: new Date().toISOString() } : null);
   };
   setNext(wantsContact ? submit : null);
+  const shownErr = err || submitErr;
   return (
     <>
       <h1>If this launched tomorrow, what would you do?</h1>
@@ -517,12 +676,21 @@ function Q10({ a, setAnswer, onNothing, onDone, setNext }) {
         options={Q10_OPTIONS}
         value={picked}
         onPick={(id) => {
+          if (submitting) return;
+          if (nothingTimer.current) {
+            clearTimeout(nothingTimer.current);
+            nothingTimer.current = null;
+          }
+          setAnswer('q10', id);
           if (id === 'Nothing') {
-            setAnswer('q10', id);
-            setTimeout(() => onDone(null), 180);
-          } else setAnswer('q10', id);
+            nothingTimer.current = setTimeout(() => {
+              nothingTimer.current = null;
+              onDone(null);
+            }, 180);
+          }
         }}
       />
+      {!wantsContact && shownErr && <p className="err">{shownErr}</p>}
       {wantsContact && (
         <div className="followup">
           <label className="field"><span>Name</span>
@@ -535,8 +703,10 @@ function Q10({ a, setAnswer, onNothing, onDone, setNext }) {
             <input type="checkbox" checked={c.consent} onChange={(e) => setC({ ...c, consent: e.target.checked })} />
             <span>{CONSENT_TEXT}</span>
           </label>
-          {err && <p className="err">{err}</p>}
-          <button className="cta" onClick={submit}>Done</button>
+          {shownErr && <p className="err">{shownErr}</p>}
+          <button type="button" className="cta" disabled={submitting} onClick={submit}>
+            {submitting ? 'Saving...' : 'Done'}
+          </button>
         </div>
       )}
     </>
@@ -544,10 +714,10 @@ function Q10({ a, setAnswer, onNothing, onDone, setNext }) {
 }
 
 function Thanks({ r, update }) {
-  const [text, setText] = useState(r.answers.openText || '');
+  const [text, setText] = useState(r?.answers?.openText || '');
   const [sent, setSent] = useState(false);
   const send = () => {
-    update({ answers: { ...r.answers, openText: text.trim() } });
+    update({ answers: { ...(r?.answers || {}), openText: text.trim() } }, true);
     setSent(true);
   };
   return (
@@ -563,7 +733,7 @@ function Thanks({ r, update }) {
             <span>Anything that would stop you buying it?</span>
             <textarea rows="4" value={text} onChange={(e) => setText(e.target.value)} />
           </label>
-          <button className="cta" onClick={send}>Send</button>
+          <button type="button" className="cta" onClick={send}>Send</button>
         </>
       )}
     </>
@@ -576,7 +746,7 @@ function Msg({ title, body }) {
       <Logo />
       <div className="grow" />
       <h1>{title}</h1>
-      <p className="muted">{body}</p>
+      {body && <p className="muted">{body}</p>}
     </>
   );
 }
@@ -585,12 +755,12 @@ const Footer = () => (
   <footer>© 2026 ARYS GARAGE PRIVATE LIMITED. All rights reserved.</footer>
 );
 
-function Shell({ children, onBack, progress, label, footer = false, topAlign = false }) {
+function Shell({ children, onBack, progress, label, footer = false, topAlign = false, onReset, resetting = false }) {
   return (
     <div className="shell">
       <div className="top">
         {onBack ? (
-          <button className="back" onClick={onBack} aria-label="Back"><BackIcon /></button>
+          <button type="button" className="back" onClick={onBack} aria-label="Back"><BackIcon /></button>
         ) : (
           <span className="back-space" />
         )}
@@ -605,6 +775,13 @@ function Shell({ children, onBack, progress, label, footer = false, topAlign = f
       </div>
       <main className={topAlign ? 'top-align' : ''}>{children}</main>
       {footer && <Footer />}
+      {onReset && (
+        <div className="test-bar">
+          <button type="button" className="reset-btn" disabled={resetting} onClick={onReset}>
+            {resetting ? 'Clearing...' : 'Clear test data'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
