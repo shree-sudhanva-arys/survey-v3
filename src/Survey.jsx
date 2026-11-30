@@ -13,8 +13,8 @@ import { shuffle, inr, lakh, deviceType } from './lib/util.js';
 
 const NO_BACK = ['intro', 'q1', 'reveal', 'q5', 'thanks'];
 
-function Logo() {
-  return <img className="mark" src="/logo.png" alt="ARYS" width="118" height="160" />;
+function Logo({ className = 'mark' }) {
+  return <img className={className} src="/logo.png" alt="ARYS" width="118" height="160" />;
 }
 
 function BackIcon() {
@@ -371,7 +371,7 @@ export default function Survey() {
   if (loadErr) {
     return (
       <Shell footer {...resetProp}>
-        <Logo />
+
         <div className="grow" />
         <h1>Connection error</h1>
         <p className="muted">{loadErr}</p>
@@ -397,7 +397,7 @@ export default function Survey() {
     nextHandler.current = start;
     body = (
       <>
-        <Logo />
+
         <div className="grow" />
         <h1>10 questions. 3 minutes. We're building this for you.</h1>
         {startErr && <p className="err">{startErr}</p>}
@@ -722,7 +722,7 @@ function Thanks({ r, update }) {
   };
   return (
     <>
-      <Logo />
+
       <div className="grow" />
       <h1>Thank You!</h1>
       {sent ? (
@@ -743,7 +743,7 @@ function Thanks({ r, update }) {
 function Msg({ title, body }) {
   return (
     <>
-      <Logo />
+
       <div className="grow" />
       <h1>{title}</h1>
       {body && <p className="muted">{body}</p>}
@@ -752,7 +752,11 @@ function Msg({ title, body }) {
 }
 
 const Footer = () => (
-  <footer>© 2026 ARYS GARAGE PRIVATE LIMITED. All rights reserved.</footer>
+  <footer><p className="footer">
+    <span>© 2026</span>
+    <Logo className="footer-logo" />
+    <span>All rights reserved.</span>
+  </p></footer>
 );
 
 function Shell({ children, onBack, progress, label, footer = false, topAlign = false, onReset, resetting = false }) {
