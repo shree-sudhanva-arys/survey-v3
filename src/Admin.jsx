@@ -6,15 +6,6 @@ import {
 } from './lib/api.js';
 import { inr } from './lib/util.js';
 
-const Q6_LABELS = {
-  range: '+[A] km range',
-  off: 'Rs [B] off',
-  light: '[C] kg lighter',
-  accel: '0-60 half a second quicker',
-  clutch: 'Clutch and gears that feel like petrol',
-  none: 'None of these',
-};
-
 const Q7_LABELS = Object.fromEntries([...Q7_OPTIONS, Q7_LAST].map((o) => [o.id, o.label]));
 const Q7B_LABELS = Object.fromEntries(Q7B_OPTIONS.map((o) => [o.id, o.label]));
 
@@ -320,7 +311,7 @@ function OverviewTab({ data, summary, charts }) {
           palette="rose"
           note="Up to 3 choices per rider (% of Q4 respondents)."
         />
-        <Bars title="Q6 upgrade choice" rows={mapRows(charts.q6, Q6_LABELS)} palette="violet" multi />
+        <Bars title="Q8 how they'd run it" rows={charts.q8} palette="violet" multi />
       </div>
 
       <div className="adm-grid">
@@ -329,43 +320,40 @@ function OverviewTab({ data, summary, charts }) {
       </div>
 
       <div className="adm-grid">
-        <Bars title="Q8 how they'd run it" rows={charts.q8} palette="cyan" multi />
         <Bars title="Q9 Yes rate by price" rows={q9Rows} palette="emerald" multi />
-      </div>
-
-      <div className="adm-grid">
         <Bars title="Q10 launch day" rows={charts.q10} palette="violet" multi />
+      </div>
+
+      <div className="adm-grid">
         <Bars title="Count by Q1 class" rows={charts.byClass} palette="blue" />
-      </div>
-
-      <div className="adm-grid">
         <Bars title="Count by age band" rows={charts.byAge} palette="amber" />
-        <Bars title="Count by city" rows={charts.byCity} palette="cyan" />
       </div>
 
       <div className="adm-grid">
+        <Bars title="Count by city" rows={charts.byCity} palette="cyan" />
         <Bars title="Device & source" rows={[...(charts.byDevice || []), ...(charts.bySrc || []).map(([k, v]) => [`src: ${k}`, v])]} palette="blue" multi />
-        <section className="card" style={{ '--card-accent': PALETTES.rose.accent }}>
-          <div className="card-head">
-            <h3><span className="dot" />Open feedback ({feedbacks.length})</h3>
-          </div>
-          {feedbacks.length === 0 ? (
-            <p className="muted small">No open-ended feedback yet.</p>
-          ) : (
-            <div className="feedback-list">
-              {feedbacks.map((f) => (
-                <div className="feedback-item" key={f.id}>
-                  <div>{f.text}</div>
-                  <div className="feedback-meta">
-                    <span>{f.q1}{f.city ? ` · ${f.city}` : ''}</span>
-                    <span>{fmtDate(f.at)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
       </div>
+
+      <section className="card" style={{ '--card-accent': PALETTES.rose.accent }}>
+        <div className="card-head">
+          <h3><span className="dot" />Open feedback ({feedbacks.length})</h3>
+        </div>
+        {feedbacks.length === 0 ? (
+          <p className="muted small">No open-ended feedback yet.</p>
+        ) : (
+          <div className="feedback-list">
+            {feedbacks.map((f) => (
+              <div className="feedback-item" key={f.id}>
+                <div>{f.text}</div>
+                <div className="feedback-meta">
+                  <span>{f.q1}{f.city ? ` · ${f.city}` : ''}</span>
+                  <span>{fmtDate(f.at)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   );
 }
@@ -453,7 +441,6 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
             <dt>Q3 Pre-reveal EV</dt><dd>{a.q3 ?? '—'}</dd>
             <dt>Q4 Off-put</dt><dd>{Array.isArray(a.q4) ? (a.q4.length ? a.q4.join(', ') : '—') : (a.q4 || '—')}</dd>
             <dt>Q5 Post-reveal EV</dt><dd>{a.q5 ?? '—'}</dd>
-            <dt>Q6 Upgrade</dt><dd>{a.q6 ? (Q6_LABELS[a.q6] || a.q6) : '—'}</dd>
             <dt>Q7 Budget choice</dt><dd>{a.q7 ? (Q7_LABELS[a.q7] || a.q7) : '—'}</dd>
             <dt>Q7b Petrol gone</dt><dd>{a.q7b ? (Q7B_LABELS[a.q7b] || a.q7b) : '—'}</dd>
             <dt>Q8 Switch mode</dt><dd>{a.q8 || '—'}</dd>
@@ -479,7 +466,6 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
           <div className="card-head"><h3><span className="dot" />Option orders shown</h3></div>
           <dl className="adm-kv">
             <dt>Q4</dt><dd className="small muted">{(response.orders?.q4 || []).join(' | ') || '—'}</dd>
-            <dt>Q6</dt><dd className="small muted">{(response.orders?.q6 || []).join(' | ') || '—'}</dd>
             <dt>Q7</dt><dd className="small muted">{(response.orders?.q7 || []).join(' | ') || '—'}</dd>
             <dt>Q8</dt><dd className="small muted">{(response.orders?.q8 || []).join(' | ') || '—'}</dd>
           </dl>

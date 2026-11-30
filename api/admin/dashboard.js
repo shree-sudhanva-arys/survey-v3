@@ -6,10 +6,9 @@ import {
 } from '../../src/config.js';
 import { ageBand, AGE_BANDS } from '../../src/lib/util.js';
 
-const FUNNEL_STEPS = ['q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'thanks'];
-const TIMING_STEPS = ['q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10'];
+const FUNNEL_STEPS = ['q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q7', 'q8', 'q9', 'q10', 'thanks'];
+const TIMING_STEPS = ['q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q7', 'q8', 'q9', 'q10'];
 const Q4_ORDER = [...Q4_OPTIONS, Q4_LAST];
-const Q6_ORDER = ['range', 'off', 'light', 'accel', 'clutch', 'none'];
 const Q7_ORDER = ['this', 'petrol', 'electric', 'none'];
 const Q7B_ORDER = ['this', 'electric', 'neither'];
 const Q1_ORDER = Q1_OPTIONS.map((o) => o.id);
@@ -157,7 +156,6 @@ export default async function handler(req, res) {
       charts: {
         funnel,
         q4: tally(q4Lists.flat(), Q4_ORDER),
-        q6: tally(rows.map((r) => r.answers?.q6), Q6_ORDER),
         q7: tally(rows.map((r) => r.answers?.q7), Q7_ORDER),
         q7b: tally(rows.map((r) => r.answers?.q7b), Q7B_ORDER),
         q8: tally(rows.map((r) => r.answers?.q8), Q8_OPTIONS),

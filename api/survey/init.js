@@ -65,9 +65,12 @@ export default async function handler(req, res) {
       );
     }
 
+    const sanitized = sanitizeResponse(resumeDoc);
+    if (sanitized && sanitized.step === 'q6') sanitized.step = 'q7';
+
     return sendJson(res, 200, {
       gate: null,
-      resume: sanitizeResponse(resumeDoc),
+      resume: sanitized,
       settings,
     });
   } catch (err) {

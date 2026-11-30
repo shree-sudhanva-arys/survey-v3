@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  STEPS, PROGRESS, Q1_OPTIONS, CITIES, Q4_OPTIONS, Q4_LAST, Q7_OPTIONS, Q7_LAST, Q7B_OPTIONS,
+  STEPS, PROGRESS, QUESTION_LABELS, Q1_OPTIONS, CITIES, Q4_OPTIONS, Q4_LAST, Q7_OPTIONS, Q7_LAST, Q7B_OPTIONS,
   Q8_OPTIONS, Q10_OPTIONS, CONSENT_TEXT, DEFAULT_SETTINGS,
 } from './config.js';
 import {
@@ -156,10 +156,11 @@ export default function Survey() {
         if (data.gate === 'done') markDone(draftId || 'done');
         setGate(data.gate);
       } else if (data.resume) {
-        setDraftId(data.resume.id);
-        rRef.current = data.resume;
-        setR(data.resume);
-        setStep(data.resume.step || 'q1');
+        const resumed = data.resume.step === 'q6' ? { ...data.resume, step: 'q7' } : data.resume;
+        setDraftId(resumed.id);
+        rRef.current = resumed;
+        setR(resumed);
+        setStep(resumed.step || 'q1');
         enteredAt.current = Date.now();
       }
     } catch (err) {
@@ -387,7 +388,7 @@ export default function Survey() {
 
   const cls = r?.cls || '150-200';
   const vals = settings.values[cls] || settings.values['150-200'];
-  const progress = (PROGRESS[step] / 10) * 100;
+  const progress = ((PROGRESS[step] ?? 0) / 9) * 100;
   const showBack = r && !NO_BACK.includes(step);
 
   nextHandler.current = null;
@@ -401,7 +402,7 @@ export default function Survey() {
       <>
 
         <div className="grow" />
-        <h1>10 questions. 3 minutes. We're building this for you.</h1>
+        <h1>9 questions. 3 minutes. We're building this for you.</h1>
         {startErr && <p className="err">{startErr}</p>}
         <button className="cta" disabled={starting} onClick={start}>
           {starting ? 'Starting...' : 'Start Survey'}
@@ -514,24 +515,6 @@ export default function Survey() {
       <>
         <h1>Would this be your next bike at {lakh(vals.P)} on-road?</h1>
         <Scale value={a.q5} onPick={(v) => pickAndGo('q5', v)} lo="no chance" hi="definitely" />
-      </>
-    );
-  }
-
-  if (step === 'q6') {
-    const opts = {
-      range: `${vals.A} km more range`,
-      off: `${inr(vals.B)} off`,
-      light: `${vals.C} kg lighter`,
-      accel: '0-60 half a second quicker',
-      clutch: 'Clutch and gears that feel like petrol',
-    };
-    const order = orderFor('q6', () => [...shuffle(Object.keys(opts)), 'none']);
-    const list = order.map((id) => ({ id, label: id === 'none' ? 'None of these' : opts[id] }));
-    body = (
-      <>
-        <h1>Same price. Pick the one upgrade you'd want.</h1>
-        <Choice options={list} value={a.q6} onPick={(id) => pickAndGo('q6', id)} />
       </>
     );
   }
@@ -659,13 +642,12 @@ export default function Survey() {
   }
 
   // The last answer on q10 for "Nothing" should complete the survey, not advance blindly.
-  const qn = /^q(\d+)/.exec(step);
   const isHero = step === 'intro' || step === 'thanks';
   return (
     <Shell
       onBack={showBack ? back : null}
       progress={isHero ? undefined : progress}
-      label={qn ? `Question ${qn[1]}` : ''}
+      label={QUESTION_LABELS[step] || ''}
       footer={isHero}
       topAlign={step === 'q2'}
       {...resetProp}

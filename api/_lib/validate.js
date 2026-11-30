@@ -7,7 +7,6 @@ export const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const Q1_IDS = new Set(Q1_OPTIONS.map((o) => o.id));
 const Q4_IDS = new Set([...Q4_OPTIONS, Q4_LAST]);
-const Q6_IDS = new Set(['range', 'off', 'light', 'accel', 'clutch', 'none']);
 const Q7_IDS = new Set([...Q7_OPTIONS.map((o) => o.id), Q7_LAST.id]);
 const Q7B_IDS = new Set(Q7B_OPTIONS.map((o) => o.id));
 const Q8_IDS = new Set(Q8_OPTIONS);
@@ -15,7 +14,7 @@ const Q10_IDS = new Set(Q10_OPTIONS);
 const CITY_IDS = new Set(['', ...CITIES]);
 const STEP_IDS = new Set(STEPS);
 const CLS_IDS = new Set(['under150', '150-200', '200-350', '350plus']);
-const ORDER_KEYS = new Set(['q4', 'q6', 'q7', 'q8']);
+const ORDER_KEYS = new Set(['q4', 'q7', 'q8']);
 
 export function cleanStr(v, max = 120) {
   if (typeof v !== 'string') return '';
@@ -72,7 +71,6 @@ export function sanitizeAnswers(incoming, base = {}, allowOpenTextOnly = false) 
     const n = Number(incoming.q5);
     if (Number.isInteger(n) && n >= 0 && n <= 10) next.q5 = n;
   }
-  if (typeof incoming.q6 === 'string' && Q6_IDS.has(incoming.q6)) next.q6 = incoming.q6;
   if (typeof incoming.q7 === 'string' && Q7_IDS.has(incoming.q7)) {
     next.q7 = incoming.q7;
     if (incoming.q7 !== 'petrol') delete next.q7b;

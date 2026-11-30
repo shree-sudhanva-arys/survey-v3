@@ -5,9 +5,9 @@ import { toCsv } from '../../src/lib/util.js';
 
 const ANSWER_COLS = [
   'id', 'status', 'startedAt', 'completedAt', 'durationSec', 'src', 'device', 'geared',
-  'q1', 'class', 'age', 'city', 'q3', 'q4', 'q5', 'q6', 'q7', 'q7b', 'q8',
+  'q1', 'class', 'age', 'city', 'q3', 'q4', 'q5', 'q7', 'q7b', 'q8',
   'q9Start', 'q9Trail', 'q10', 'openText', 'flags',
-  'orderQ4', 'orderQ6', 'orderQ7', 'orderQ8', 'timingsSec',
+  'orderQ4', 'orderQ7', 'orderQ8', 'timingsSec',
 ];
 
 const CONTACT_COLS = ['responseId', 'name', 'phone', 'email', 'consentAt'];
@@ -51,7 +51,6 @@ export default async function handler(req, res) {
         q3: r.answers?.q3 ?? '',
         q4: Array.isArray(r.answers?.q4) ? r.answers.q4.join('|') : (r.answers?.q4 ?? ''),
         q5: r.answers?.q5 ?? '',
-        q6: r.answers?.q6 ?? '',
         q7: r.answers?.q7 ?? '',
         q7b: r.answers?.q7b ?? '',
         q8: r.answers?.q8 ?? '',
@@ -61,7 +60,6 @@ export default async function handler(req, res) {
         openText: r.answers?.openText ?? '',
         flags: (r.flags || []).join('|'),
         orderQ4: (r.orders?.q4 || []).join('|'),
-        orderQ6: (r.orders?.q6 || []).join('|'),
         orderQ7: (r.orders?.q7 || []).join('|'),
         orderQ8: (r.orders?.q8 || []).join('|'),
         timingsSec: Object.entries(r.timings || {}).map(([k, v]) => `${k}:${Math.round(v / 1000)}`).join('|'),

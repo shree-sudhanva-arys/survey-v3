@@ -1,8 +1,20 @@
 // Single source for survey wording. Change wording here and in the brief together.
 
-export const STEPS = ['intro', 'q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'thanks'];
+export const STEPS = ['intro', 'q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q7', 'q8', 'q9', 'q10', 'thanks'];
 
-export const PROGRESS = { intro: 0, q1: 1, q2: 2, q3: 3, q4: 4, reveal: 4, q5: 5, q6: 6, q7: 7, q8: 8, q9: 9, q10: 10, thanks: 10 };
+export const PROGRESS = { intro: 0, q1: 1, q2: 2, q3: 3, q4: 4, reveal: 4, q5: 5, q7: 6, q8: 7, q9: 8, q10: 9, thanks: 9 };
+
+export const QUESTION_LABELS = {
+  q1: 'Question 1',
+  q2: 'Question 2',
+  q3: 'Question 3',
+  q4: 'Question 4',
+  q5: 'Question 5',
+  q7: 'Question 6',
+  q8: 'Question 7',
+  q9: 'Question 8',
+  q10: 'Question 9',
+};
 
 export const Q1_OPTIONS = [
   { id: 'Petrol bike under 150cc', cls: 'under150', geared: true },
