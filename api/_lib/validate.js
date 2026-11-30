@@ -52,7 +52,22 @@ export function sanitizeAnswers(incoming, base = {}, allowOpenTextOnly = false) 
     const n = Number(incoming.q3);
     if (Number.isInteger(n) && n >= 0 && n <= 10) next.q3 = n;
   }
-  if (typeof incoming.q4 === 'string' && Q4_IDS.has(incoming.q4)) next.q4 = incoming.q4;
+  if (incoming.q4 !== undefined) {
+    const rawList = Array.isArray(incoming.q4)
+      ? incoming.q4
+      : (typeof incoming.q4 === 'string' && incoming.q4 ? [incoming.q4] : []);
+    const dedup = [];
+    for (const item of rawList) {
+      if (typeof item === 'string' && Q4_IDS.has(item) && !dedup.includes(item)) {
+        dedup.push(item);
+      }
+    }
+    if (dedup.length === 1 && dedup[0] === Q4_LAST) {
+      next.q4 = [Q4_LAST];
+    } else {
+      next.q4 = dedup.filter((x) => x !== Q4_LAST).slice(0, 3);
+    }
+  }
   if (incoming.q5 !== undefined) {
     const n = Number(incoming.q5);
     if (Number.isInteger(n) && n >= 0 && n <= 10) next.q5 = n;

@@ -132,6 +132,13 @@ export default async function handler(req, res) {
       };
     });
 
+    const q4Lists = rows.map((r) => (
+      Array.isArray(r.answers?.q4)
+        ? r.answers.q4
+        : (r.answers?.q4 ? [r.answers.q4] : [])
+    ));
+    const q4Respondents = q4Lists.filter((list) => list.length > 0).length;
+
     return sendJson(res, 200, {
       summary: {
         started: rows.length,
@@ -140,6 +147,7 @@ export default async function handler(req, res) {
         avgMin,
         under60s,
         gearedCount,
+        q4Respondents,
         duplicatePhone: all.length - rows.length,
         totalRaw: all.length,
         contactsCount: rawContacts.length,
@@ -148,7 +156,7 @@ export default async function handler(req, res) {
       intentShift: computeIntentShift(rows),
       charts: {
         funnel,
-        q4: tally(rows.map((r) => r.answers?.q4), Q4_ORDER),
+        q4: tally(q4Lists.flat(), Q4_ORDER),
         q6: tally(rows.map((r) => r.answers?.q6), Q6_ORDER),
         q7: tally(rows.map((r) => r.answers?.q7), Q7_ORDER),
         q7b: tally(rows.map((r) => r.answers?.q7b), Q7B_ORDER),

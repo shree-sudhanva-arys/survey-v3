@@ -49,7 +49,7 @@ export default async function handler(req, res) {
         age: r.answers?.age ?? '',
         city: r.answers?.city ?? '',
         q3: r.answers?.q3 ?? '',
-        q4: r.answers?.q4 ?? '',
+        q4: Array.isArray(r.answers?.q4) ? r.answers.q4.join('|') : (r.answers?.q4 ?? ''),
         q5: r.answers?.q5 ?? '',
         q6: r.answers?.q6 ?? '',
         q7: r.answers?.q7 ?? '',

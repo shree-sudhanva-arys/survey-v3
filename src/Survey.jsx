@@ -11,7 +11,7 @@ import {
 } from './lib/api.js';
 import { shuffle, inr, lakh, deviceType } from './lib/util.js';
 
-const NO_BACK = ['intro', 'q1', 'reveal', 'q5', 'thanks'];
+const NO_BACK = ['intro', 'q1', 'reveal', 'thanks'];
 
 function Logo({ className = 'mark' }) {
   return <img className={className} src="/logo.png" alt="ARYS" width="118" height="160" />;
@@ -26,14 +26,16 @@ function BackIcon() {
   );
 }
 
-function Choice({ options, value, onPick }) {
+function Choice({ options, value, onPick, isDisabled }) {
   return (
     <div className="choices">
       {options.map((o) => {
         const id = typeof o === 'string' ? o : o.id;
         const label = typeof o === 'string' ? o : (o.label ?? o.id);
+        const on = Array.isArray(value) ? value.includes(id) : value === id;
+        const disabled = isDisabled ? isDisabled(id, on) : false;
         return (
-          <button key={id} type="button" className={'pill' + (value === id ? ' on' : '')} onClick={() => onPick(id)}>
+          <button key={id} type="button" disabled={disabled} className={'pill' + (on ? ' on' : '')} onClick={() => onPick(id)}>
             {label}
           </button>
         );
@@ -460,10 +462,35 @@ export default function Survey() {
 
   if (step === 'q4') {
     const order = orderFor('q4', () => [...shuffle(Q4_OPTIONS), Q4_LAST]);
+    const selected = Array.isArray(a.q4) ? a.q4 : (a.q4 ? [a.q4] : []);
+    const atMax = selected.length >= 3 && !selected.includes(Q4_LAST);
+    const toggle = (id) => {
+      let nextList;
+      if (id === Q4_LAST) {
+        nextList = selected.includes(Q4_LAST) ? [] : [Q4_LAST];
+      } else {
+        const clean = selected.filter((x) => x !== Q4_LAST);
+        if (clean.includes(id)) nextList = clean.filter((x) => x !== id);
+        else if (clean.length < 3) nextList = [...clean, id];
+        else return;
+      }
+      setAnswer('q4', nextList);
+    };
+    const next = () => selected.length > 0 && advance({}, { q4: selected });
+    nextHandler.current = next;
     body = (
       <>
         <h1>Be honest. What puts you off electric bikes?</h1>
-        <Choice options={order} value={a.q4} onPick={(id) => pickAndGo('q4', id)} />
+        <p className="muted small" style={{ marginTop: -20, marginBottom: 20 }}>
+          Pick up to 3 ({selected.length}/3)
+        </p>
+        <Choice
+          options={order}
+          value={selected}
+          isDisabled={(id, on) => atMax && !on && id !== Q4_LAST}
+          onPick={toggle}
+        />
+        <button type="button" className="cta" disabled={selected.length === 0} onClick={next}>OK</button>
       </>
     );
   }

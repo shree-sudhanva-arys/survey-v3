@@ -266,6 +266,7 @@ p {
   border-radius: 999px;
 }
 
+.pill:disabled,
 .cta:disabled {
   opacity: 0.35;
   cursor: not-allowed;

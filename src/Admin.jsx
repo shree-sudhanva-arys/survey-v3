@@ -313,7 +313,13 @@ function OverviewTab({ data, summary, charts }) {
       </div>
 
       <div className="adm-grid">
-        <Bars title="Q4 EV objections" rows={charts.q4} palette="rose" />
+        <Bars
+          title="Q4 EV objections"
+          rows={charts.q4}
+          pctBase={summary.q4Respondents || 1}
+          palette="rose"
+          note="Up to 3 choices per rider (% of Q4 respondents)."
+        />
         <Bars title="Q6 upgrade choice" rows={mapRows(charts.q6, Q6_LABELS)} palette="violet" multi />
       </div>
 
@@ -445,7 +451,7 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
             <dt>Q1 Ride</dt><dd>{a.q1 || '—'}</dd>
             <dt>Q2 Age / City</dt><dd>{a.age || '—'}{a.city ? ` · ${a.city}` : ''}</dd>
             <dt>Q3 Pre-reveal EV</dt><dd>{a.q3 ?? '—'}</dd>
-            <dt>Q4 Off-put</dt><dd>{a.q4 || '—'}</dd>
+            <dt>Q4 Off-put</dt><dd>{Array.isArray(a.q4) ? (a.q4.length ? a.q4.join(', ') : '—') : (a.q4 || '—')}</dd>
             <dt>Q5 Post-reveal EV</dt><dd>{a.q5 ?? '—'}</dd>
             <dt>Q6 Upgrade</dt><dd>{a.q6 ? (Q6_LABELS[a.q6] || a.q6) : '—'}</dd>
             <dt>Q7 Budget choice</dt><dd>{a.q7 ? (Q7_LABELS[a.q7] || a.q7) : '—'}</dd>
@@ -498,8 +504,9 @@ function ResponsesTab({ responses }) {
       if (rider === 'other' && r.geared) return false;
       if (flag !== 'all' && !(r.flags || []).includes(flag)) return false;
       if (!q) return true;
+      const q4Text = Array.isArray(r.answers?.q4) ? r.answers.q4.join(' ') : r.answers?.q4;
       const hay = [
-        r.id, r.answers?.q1, r.answers?.city, r.answers?.q10, r.answers?.openText, r.src,
+        r.id, r.answers?.q1, r.answers?.city, q4Text, r.answers?.q10, r.answers?.openText, r.src,
       ].filter(Boolean).join(' ').toLowerCase();
       return hay.includes(q);
     });
