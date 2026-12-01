@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CLASS_LABELS, DEFAULT_SETTINGS, Q7_LAST, Q7_OPTIONS, Q7B_OPTIONS, Q10_OPTIONS } from './config.js';
+import {
+  BRAND_TRAP, CLASS_LABELS, DEFAULT_SETTINGS, Q7_LAST, Q7_OPTIONS, Q7B_OPTIONS, Q10_OPTIONS,
+} from './config.js';
 import {
   adminLogin, adminLogout, fetchAdminDashboard, saveAdminSettings,
   archiveAdminResponses, downloadAdminCsv,
@@ -8,6 +10,23 @@ import { inr } from './lib/util.js';
 
 const Q7_LABELS = Object.fromEntries([...Q7_OPTIONS, Q7_LAST].map((o) => [o.id, o.label]));
 const Q7B_LABELS = Object.fromEntries(Q7B_OPTIONS.map((o) => [o.id, o.label]));
+const BRAND_LABELS = { [BRAND_TRAP]: `${BRAND_TRAP} (invented check)` };
+const STEP_LABELS = {
+  q1: 'Q1 Ride',
+  q2: 'Q2 Age & City',
+  q3: 'Q3 Pre-reveal EV',
+  q4: 'Q4 Objections',
+  budget: 'Q5 Budget',
+  brands: 'Q6 Brands',
+  reveal: 'Reveal',
+  q5: 'Q7 Post-reveal',
+  q7: 'Q8 Choice',
+  q8: 'Q9 Switch',
+  q9: 'Q10 Price',
+  q11: 'Q11 Big brand',
+  q12: 'Q12 Comfort',
+  q10: 'Q13 Launch',
+};
 
 const PALETTES = {
   cyan: { accent: '#22d3ee', fill: 'linear-gradient(90deg, #06b6d4, #22d3ee)' },
@@ -106,8 +125,8 @@ function Bars({ title, rows, note, pctBase, palette = 'cyan', multi = false, max
   );
 }
 
-function IntentLiftCard({ shift }) {
-  const renderBlock = (label, q3, q5, delta, count) => {
+function ScorePairCard({ title, accent, labelA, labelB, sep = '→', allStats, gearedStats }) {
+  const renderBlock = (label, aVal, bVal, delta, count) => {
     const d = delta === null || delta === undefined ? null : Math.round(delta * 10) / 10;
     const cls = d === null ? 'flat' : d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
     const sign = d > 0 ? '+' : '';
@@ -115,9 +134,9 @@ function IntentLiftCard({ shift }) {
       <div className="lift-box">
         <span className="muted small">{label} ({count} paired)</span>
         <div className="lift-scores">
-          <span>Q3 <b>{q3 !== null && q3 !== undefined ? q3.toFixed(1) : '—'}</b></span>
-          <span className="muted">→</span>
-          <span>Q5 <b>{q5 !== null && q5 !== undefined ? q5.toFixed(1) : '—'}</b></span>
+          <span>{labelA} <b>{aVal !== null && aVal !== undefined ? aVal.toFixed(1) : '—'}</b></span>
+          <span className="muted">{sep}</span>
+          <span>{labelB} <b>{bVal !== null && bVal !== undefined ? bVal.toFixed(1) : '—'}</b></span>
           <span className={`lift-delta ${cls}`}>{d !== null ? `${sign}${d.toFixed(1)}` : '—'}</span>
         </div>
       </div>
@@ -125,15 +144,57 @@ function IntentLiftCard({ shift }) {
   };
 
   return (
-    <section className="card" style={{ '--card-accent': PALETTES.emerald.accent }}>
+    <section className="card" style={{ '--card-accent': accent }}>
       <div className="card-head">
-        <h3><span className="dot" />Reveal Impact (Q3 pre-reveal vs Q5 post-reveal, 0–10)</h3>
+        <h3><span className="dot" />{title}</h3>
       </div>
       <div className="lift-grid">
-        {renderBlock('All respondents', shift?.q3Avg, shift?.q5Avg, shift?.delta, shift?.pairedCount || 0)}
-        {renderBlock('Geared petrol riders', shift?.gearedQ3Avg, shift?.gearedQ5Avg, shift?.gearedDelta, shift?.gearedPairedCount || 0)}
+        {renderBlock('All respondents', allStats.a, allStats.b, allStats.delta, allStats.count)}
+        {renderBlock('Geared petrol riders', gearedStats.a, gearedStats.b, gearedStats.delta, gearedStats.count)}
       </div>
     </section>
+  );
+}
+
+function IntentLiftCard({ shift }) {
+  return (
+    <ScorePairCard
+      title="Reveal Impact (Q3 pre-reveal vs Q7 post-reveal, 0–10)"
+      accent={PALETTES.emerald.accent}
+      labelA="Q3"
+      labelB="Q7"
+      allStats={{ a: shift?.q3Avg, b: shift?.q5Avg, delta: shift?.delta, count: shift?.pairedCount || 0 }}
+      gearedStats={{
+        a: shift?.gearedQ3Avg,
+        b: shift?.gearedQ5Avg,
+        delta: shift?.gearedDelta,
+        count: shift?.gearedPairedCount || 0,
+      }}
+    />
+  );
+}
+
+function BrandDiscountCard({ discount }) {
+  return (
+    <ScorePairCard
+      title="New-Brand Discount (Q7 this bike − Q11 big brand, 0–10)"
+      accent={PALETTES.violet.accent}
+      labelA="Q7"
+      labelB="Q11"
+      sep="vs"
+      allStats={{
+        a: discount?.q7Avg,
+        b: discount?.q11Avg,
+        delta: discount?.discount,
+        count: discount?.pairedCount || 0,
+      }}
+      gearedStats={{
+        a: discount?.gearedQ7Avg,
+        b: discount?.gearedQ11Avg,
+        delta: discount?.gearedDiscount,
+        count: discount?.gearedPairedCount || 0,
+      }}
+    />
   );
 }
 
@@ -264,6 +325,16 @@ function OverviewTab({ data, summary, charts }) {
       at: r.completedAt || r.updatedAt,
     }));
 
+  const otherBrands = responses
+    .filter((r) => r.answers?.brandsOther)
+    .map((r) => ({
+      id: r.id,
+      text: r.answers.brandsOther,
+      q1: r.answers.q1 || 'Unknown',
+      city: r.answers.city || '',
+      at: r.completedAt || r.updatedAt,
+    }));
+
   return (
     <>
       <div className="stats">
@@ -284,7 +355,7 @@ function OverviewTab({ data, summary, charts }) {
         <KpiCard
           label="Avg Time"
           value={`${summary.avgMin.toFixed(1)}m`}
-          sub={`${summary.under60s} flagged under 60s`}
+          sub={`${summary.under60s} under 60s · ${summary.brandTrapCount || 0} false brand`}
           accent="amber"
         />
         <KpiCard
@@ -297,6 +368,7 @@ function OverviewTab({ data, summary, charts }) {
       </div>
 
       <IntentLiftCard shift={data?.intentShift} />
+      <BrandDiscountCard discount={data?.brandDiscount} />
 
       <div className="adm-grid">
         <Bars title="Funnel" rows={charts.funnel} pctBase={summary.started || 1} palette="cyan" note="Screens reached (% of started)." />
@@ -311,27 +383,68 @@ function OverviewTab({ data, summary, charts }) {
           palette="rose"
           note="Up to 3 choices per rider (% of Q4 respondents)."
         />
-        <Bars title="Q8 how they'd run it" rows={charts.q8} palette="violet" multi />
+        <Bars title="Q5 Next-bike budget" rows={charts.budget} palette="amber" multi />
       </div>
 
       <div className="adm-grid">
-        <Bars title="Q7 riding home" rows={mapRows(charts.q7, Q7_LABELS)} palette="emerald" multi />
-        <Bars title="Q7b petrol removed" rows={mapRows(charts.q7b, Q7B_LABELS)} palette="blue" multi />
+        <Bars
+          title="Q6 EV motorcycle brands known"
+          rows={mapRows(charts.brands, BRAND_LABELS)}
+          pctBase={summary.brandsRespondents || 1}
+          palette="cyan"
+          note={`Tick all (% of Q6 respondents). ${BRAND_TRAP} is the invented attention-check brand.`}
+        />
+        <Bars
+          title="Q12 Comfort with unknown brand"
+          rows={charts.q12}
+          pctBase={summary.q12Respondents || 1}
+          palette="emerald"
+          note="Up to 3 choices per rider (% of Q12 respondents)."
+        />
       </div>
 
       <div className="adm-grid">
-        <Bars title="Q9 Yes rate by price" rows={q9Rows} palette="emerald" multi />
-        <Bars title="Q10 launch day" rows={charts.q10} palette="violet" multi />
+        <Bars title="Q8 Riding home" rows={mapRows(charts.q7, Q7_LABELS)} palette="emerald" multi />
+        <Bars title="Q8b Petrol removed" rows={mapRows(charts.q7b, Q7B_LABELS)} palette="blue" multi />
       </div>
 
       <div className="adm-grid">
+        <Bars title="Q9 How they'd run it" rows={charts.q8} palette="violet" multi />
+        <Bars title="Q10 Yes rate by price" rows={q9Rows} palette="emerald" multi />
+      </div>
+
+      <div className="adm-grid">
+        <Bars title="Q13 Launch day" rows={charts.q10} palette="violet" multi />
         <Bars title="Count by Q1 class" rows={charts.byClass} palette="blue" />
-        <Bars title="Count by age band" rows={charts.byAge} palette="amber" />
       </div>
 
       <div className="adm-grid">
+        <Bars title="Count by age band" rows={charts.byAge} palette="amber" />
         <Bars title="Count by city" rows={charts.byCity} palette="cyan" />
+      </div>
+
+      <div className="adm-grid">
         <Bars title="Device & source" rows={[...(charts.byDevice || []), ...(charts.bySrc || []).map(([k, v]) => [`src: ${k}`, v])]} palette="blue" multi />
+        <section className="card" style={{ '--card-accent': PALETTES.cyan.accent }}>
+          <div className="card-head">
+            <h3><span className="dot" />Q6 "Other" brands ({otherBrands.length})</h3>
+          </div>
+          {otherBrands.length === 0 ? (
+            <p className="muted small">No "Other" brand entries yet.</p>
+          ) : (
+            <div className="feedback-list">
+              {otherBrands.map((b) => (
+                <div className="feedback-item" key={b.id}>
+                  <div>{b.text}</div>
+                  <div className="feedback-meta">
+                    <span>{b.q1}{b.city ? ` · ${b.city}` : ''}</span>
+                    <span>{fmtDate(b.at)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       <section className="card" style={{ '--card-accent': PALETTES.rose.accent }}>
@@ -377,11 +490,15 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
   if (!response) return null;
   const a = response.answers || {};
   const timingEntries = Object.entries(response.timings || {}).map(([k, ms]) => [
-    k === 'reveal' ? 'Reveal' : k.toUpperCase(),
+    STEP_LABELS[k] || k.toUpperCase(),
     Math.round((Number(ms) || 0) / 100) / 10,
   ]);
   const maxT = Math.max(1, ...timingEntries.map(([, s]) => s));
   const totalSec = totalTimingSec(response);
+  const brandDiscount = typeof a.q5 === 'number' && typeof a.q11 === 'number' ? a.q5 - a.q11 : null;
+  const brandsDisplay = Array.isArray(a.brands) && a.brands.length
+    ? a.brands.map((b) => (b === 'Other' && a.brandsOther ? `Other (${a.brandsOther})` : b)).join(', ')
+    : (a.brands || '—');
 
   return (
     <div className="adm-drawer-bg" onClick={onClose}>
@@ -440,11 +557,13 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
             <dt>Q2 Age / City</dt><dd>{a.age || '—'}{a.city ? ` · ${a.city}` : ''}</dd>
             <dt>Q3 Pre-reveal EV</dt><dd>{a.q3 ?? '—'}</dd>
             <dt>Q4 Off-put</dt><dd>{Array.isArray(a.q4) ? (a.q4.length ? a.q4.join(', ') : '—') : (a.q4 || '—')}</dd>
-            <dt>Q5 Post-reveal EV</dt><dd>{a.q5 ?? '—'}</dd>
-            <dt>Q7 Budget choice</dt><dd>{a.q7 ? (Q7_LABELS[a.q7] || a.q7) : '—'}</dd>
-            <dt>Q7b Petrol gone</dt><dd>{a.q7b ? (Q7B_LABELS[a.q7b] || a.q7b) : '—'}</dd>
-            <dt>Q8 Switch mode</dt><dd>{a.q8 || '—'}</dd>
-            <dt>Q9 Ladder</dt>
+            <dt>Q5 Budget</dt><dd>{a.budget || '—'}</dd>
+            <dt>Q6 Brands known</dt><dd>{brandsDisplay}</dd>
+            <dt>Q7 Post-reveal EV</dt><dd>{a.q5 ?? '—'}</dd>
+            <dt>Q8 Riding home</dt><dd>{a.q7 ? (Q7_LABELS[a.q7] || a.q7) : '—'}</dd>
+            <dt>Q8b Petrol gone</dt><dd>{a.q7b ? (Q7B_LABELS[a.q7b] || a.q7b) : '—'}</dd>
+            <dt>Q9 Switch mode</dt><dd>{a.q8 || '—'}</dd>
+            <dt>Q10 Price ladder</dt>
             <dd>
               {response.q9?.start !== null && response.q9?.start !== undefined ? `Start +${inr(response.q9.start)}` : '—'}
               {(response.q9?.trail || []).length > 0 && (
@@ -457,7 +576,10 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
                 </div>
               )}
             </dd>
-            <dt>Q10 Launch</dt><dd>{a.q10 || '—'}</dd>
+            <dt>Q11 Big brand</dt><dd>{a.q11 ?? '—'}</dd>
+            <dt>New-brand discount</dt><dd>{brandDiscount !== null ? `${brandDiscount > 0 ? '+' : ''}${brandDiscount}` : '—'}</dd>
+            <dt>Q12 Trust builders</dt><dd>{Array.isArray(a.q12) ? (a.q12.length ? a.q12.join(', ') : '—') : (a.q12 || '—')}</dd>
+            <dt>Q13 Launch</dt><dd>{a.q10 || '—'}</dd>
             <dt>Open text</dt><dd>{a.openText || '—'}</dd>
           </dl>
         </section>
@@ -466,8 +588,10 @@ function ResponseDrawer({ response, index, total, onClose, onNav }) {
           <div className="card-head"><h3><span className="dot" />Option orders shown</h3></div>
           <dl className="adm-kv">
             <dt>Q4</dt><dd className="small muted">{(response.orders?.q4 || []).join(' | ') || '—'}</dd>
-            <dt>Q7</dt><dd className="small muted">{(response.orders?.q7 || []).join(' | ') || '—'}</dd>
-            <dt>Q8</dt><dd className="small muted">{(response.orders?.q8 || []).join(' | ') || '—'}</dd>
+            <dt>Q6 Brands</dt><dd className="small muted">{(response.orders?.brands || []).join(' | ') || '—'}</dd>
+            <dt>Q8 (db q7)</dt><dd className="small muted">{(response.orders?.q7 || []).join(' | ') || '—'}</dd>
+            <dt>Q9 (db q8)</dt><dd className="small muted">{(response.orders?.q8 || []).join(' | ') || '—'}</dd>
+            <dt>Q12</dt><dd className="small muted">{(response.orders?.q12 || []).join(' | ') || '—'}</dd>
           </dl>
         </section>
       </aside>
@@ -491,8 +615,11 @@ function ResponsesTab({ responses }) {
       if (flag !== 'all' && !(r.flags || []).includes(flag)) return false;
       if (!q) return true;
       const q4Text = Array.isArray(r.answers?.q4) ? r.answers.q4.join(' ') : r.answers?.q4;
+      const brandsText = Array.isArray(r.answers?.brands) ? r.answers.brands.join(' ') : r.answers?.brands;
+      const q12Text = Array.isArray(r.answers?.q12) ? r.answers.q12.join(' ') : r.answers?.q12;
       const hay = [
-        r.id, r.answers?.q1, r.answers?.city, q4Text, r.answers?.q10, r.answers?.openText, r.src,
+        r.id, r.answers?.q1, r.answers?.city, q4Text, r.answers?.budget,
+        brandsText, r.answers?.brandsOther, q12Text, r.answers?.q10, r.answers?.openText, r.src,
       ].filter(Boolean).join(' ').toLowerCase();
       return hay.includes(q);
     });
@@ -502,7 +629,7 @@ function ResponsesTab({ responses }) {
     <>
       <div className="adm-filters">
         <input
-          placeholder="Search ID, ride, city, Q10, feedback..."
+          placeholder="Search ID, ride, city, budget, brands, launch, feedback..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); setSelectedIdx(null); }}
         />
@@ -521,6 +648,7 @@ function ResponsesTab({ responses }) {
           <option value="all">All flags</option>
           <option value="fast_under_60s">Under 60s</option>
           <option value="duplicate_phone">Duplicate phone</option>
+          <option value="false_brand_claim">False brand claim</option>
         </select>
       </div>
 
@@ -536,16 +664,17 @@ function ResponsesTab({ responses }) {
               <th>Status</th>
               <th>Ride (Q1)</th>
               <th>Age / City</th>
-              <th>Q3 → Q5</th>
-              <th>Q7</th>
-              <th>Q10</th>
+              <th>Budget (Q5)</th>
+              <th>Q3 → Q7 → Q11</th>
+              <th>Q8 Choice</th>
+              <th>Q13 Launch</th>
               <th>Time</th>
               <th>Flags</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr><td colSpan="9" className="muted">No matching responses.</td></tr>
+              <tr><td colSpan="10" className="muted">No matching responses.</td></tr>
             ) : (
               filtered.map((r, idx) => {
                 const a = r.answers || {};
@@ -563,7 +692,8 @@ function ResponsesTab({ responses }) {
                       {r.geared && <span className="tag geared">Geared</span>}
                     </td>
                     <td>{a.age || '—'}{a.city ? ` · ${a.city}` : ''}</td>
-                    <td>{a.q3 ?? '—'} → {a.q5 ?? '—'}</td>
+                    <td>{a.budget || '—'}</td>
+                    <td>{a.q3 ?? '—'} → {a.q5 ?? '—'} → {a.q11 ?? '—'}</td>
                     <td>{a.q7 || '—'}</td>
                     <td>{a.q10 || '—'}</td>
                     <td><b>{fmtSec(tSec)}</b></td>
@@ -616,7 +746,7 @@ function ContactsTab({ contacts, onExportContacts, busy }) {
           onChange={(e) => setSearch(e.target.value)}
         />
         <select value={intent} onChange={(e) => setIntent(e.target.value)}>
-          <option value="all">All Q10 intents</option>
+          <option value="all">All Q13 intents</option>
           {Q10_OPTIONS.filter((o) => o !== 'Nothing').map((o) => (
             <option key={o} value={o}>{o}</option>
           ))}
@@ -637,7 +767,7 @@ function ContactsTab({ contacts, onExportContacts, busy }) {
               <th>Name</th>
               <th>Phone</th>
               <th>Email</th>
-              <th>Intent (Q10)</th>
+              <th>Intent (Q13)</th>
               <th>Ride / City</th>
               <th>Consented</th>
               <th>Response ID</th>
@@ -704,7 +834,7 @@ function SettingsTab({
           />
           <span>Pause survey (blocks new starts & incomplete resumes)</span>
         </label>
-        <label className="field"><span>Q9 price steps (comma separated, lowest first)</span>
+        <label className="field"><span>Q10 price steps (comma separated, lowest first)</span>
           <input value={stepsText} onChange={(e) => setStepsText(e.target.value)} />
         </label>
         <button type="button" className="cta" disabled={!!busy} onClick={onSave}>

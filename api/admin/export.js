@@ -5,9 +5,10 @@ import { toCsv } from '../../src/lib/util.js';
 
 const ANSWER_COLS = [
   'id', 'status', 'startedAt', 'completedAt', 'durationSec', 'src', 'device', 'geared',
-  'q1', 'class', 'age', 'city', 'q3', 'q4', 'q5', 'q7', 'q7b', 'q8',
-  'q9Start', 'q9Trail', 'q10', 'openText', 'flags',
-  'orderQ4', 'orderQ7', 'orderQ8', 'timingsSec',
+  'q1', 'class', 'age', 'city', 'q3', 'q4', 'budget', 'brands', 'brandsOther',
+  'q5', 'q7', 'q7b', 'q8', 'q9Start', 'q9Trail', 'q11', 'newBrandDiscount', 'q12', 'q10',
+  'openText', 'flags',
+  'orderQ4', 'orderBrands', 'orderQ7', 'orderQ8', 'orderQ12', 'timingsSec',
 ];
 
 const CONTACT_COLS = ['responseId', 'name', 'phone', 'email', 'consentAt'];
@@ -50,18 +51,28 @@ export default async function handler(req, res) {
         city: r.answers?.city ?? '',
         q3: r.answers?.q3 ?? '',
         q4: Array.isArray(r.answers?.q4) ? r.answers.q4.join('|') : (r.answers?.q4 ?? ''),
+        budget: r.answers?.budget ?? '',
+        brands: Array.isArray(r.answers?.brands) ? r.answers.brands.join('|') : (r.answers?.brands ?? ''),
+        brandsOther: r.answers?.brandsOther ?? '',
         q5: r.answers?.q5 ?? '',
         q7: r.answers?.q7 ?? '',
         q7b: r.answers?.q7b ?? '',
         q8: r.answers?.q8 ?? '',
         q9Start: r.q9?.start ?? '',
         q9Trail: (r.q9?.trail || []).map((t) => `${t.price}:${t.answer}`).join('|'),
+        q11: r.answers?.q11 ?? '',
+        newBrandDiscount: typeof r.answers?.q5 === 'number' && typeof r.answers?.q11 === 'number'
+          ? r.answers.q5 - r.answers.q11
+          : '',
+        q12: Array.isArray(r.answers?.q12) ? r.answers.q12.join('|') : (r.answers?.q12 ?? ''),
         q10: r.answers?.q10 ?? '',
         openText: r.answers?.openText ?? '',
         flags: (r.flags || []).join('|'),
         orderQ4: (r.orders?.q4 || []).join('|'),
+        orderBrands: (r.orders?.brands || []).join('|'),
         orderQ7: (r.orders?.q7 || []).join('|'),
         orderQ8: (r.orders?.q8 || []).join('|'),
+        orderQ12: (r.orders?.q12 || []).join('|'),
         timingsSec: Object.entries(r.timings || {}).map(([k, v]) => `${k}:${Math.round(v / 1000)}`).join('|'),
       }));
 

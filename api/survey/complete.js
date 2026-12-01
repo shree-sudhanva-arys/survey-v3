@@ -3,6 +3,7 @@ import {
   sendJson, methodGuard, readJson, sanitizeResponse, parseCookies, setDeviceCookies, handleError,
 } from '../_lib/http.js';
 import { buildProgressUpdate, cleanStr, sanitizeContact } from '../_lib/validate.js';
+import { BRAND_TRAP } from '../../src/config.js';
 
 export default async function handler(req, res) {
   if (!methodGuard(req, res, 'POST')) return;
@@ -51,8 +52,14 @@ export default async function handler(req, res) {
 
     const now = Date.now();
     const durationSec = Math.max(0, Math.round((now - current.startedAt) / 1000));
+    const finalAnswers = merged.answers || current.answers || {};
     const flags = new Set(Array.isArray(current.flags) ? current.flags : []);
     if (durationSec < 60) flags.add('fast_under_60s');
+    if (Array.isArray(finalAnswers.brands) && finalAnswers.brands.includes(BRAND_TRAP)) {
+      flags.add('false_brand_claim');
+    } else {
+      flags.delete('false_brand_claim');
+    }
 
     if (contact) {
       if (contact.phone) {

@@ -2,16 +2,42 @@ import { COLLECTIONS, getDb, getSurveySettings } from '../_lib/db.js';
 import { requireAdmin } from '../_lib/auth.js';
 import { sendJson, methodGuard, handleError } from '../_lib/http.js';
 import {
-  CITIES, Q1_OPTIONS, Q4_LAST, Q4_OPTIONS, Q8_OPTIONS, Q10_OPTIONS,
+  CITIES, Q1_OPTIONS, Q4_LAST, Q4_OPTIONS, BUDGET_OPTIONS,
+  BRAND_OPTIONS, BRAND_OTHER, BRAND_NONE, Q8_OPTIONS, Q12_OPTIONS, Q10_OPTIONS,
 } from '../../src/config.js';
 import { ageBand, AGE_BANDS } from '../../src/lib/util.js';
 
-const FUNNEL_STEPS = ['q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q7', 'q8', 'q9', 'q10', 'thanks'];
-const TIMING_STEPS = ['q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q7', 'q8', 'q9', 'q10'];
+const FUNNEL_STEPS = [
+  'q1', 'q2', 'q3', 'q4', 'budget', 'brands', 'reveal',
+  'q5', 'q7', 'q8', 'q9', 'q11', 'q12', 'q10', 'thanks',
+];
+const TIMING_STEPS = FUNNEL_STEPS.filter((s) => s !== 'thanks');
+const STEP_LABELS = {
+  q1: 'Q1 Ride',
+  q2: 'Q2 Age & City',
+  q3: 'Q3 Pre-reveal EV',
+  q4: 'Q4 Objections',
+  budget: 'Q5 Budget',
+  brands: 'Q6 Brands',
+  reveal: 'Reveal',
+  q5: 'Q7 Post-reveal',
+  q7: 'Q8 Choice',
+  q8: 'Q9 Switch',
+  q9: 'Q10 Price',
+  q11: 'Q11 Big brand',
+  q12: 'Q12 Comfort',
+  q10: 'Q13 Launch',
+  thanks: 'Completed',
+};
 const Q4_ORDER = [...Q4_OPTIONS, Q4_LAST];
+const BRAND_ORDER = [...BRAND_OPTIONS, BRAND_OTHER, BRAND_NONE];
 const Q7_ORDER = ['this', 'petrol', 'electric', 'none'];
 const Q7B_ORDER = ['this', 'electric', 'neither'];
 const Q1_ORDER = Q1_OPTIONS.map((o) => o.id);
+
+function toList(val) {
+  return Array.isArray(val) ? val : (val ? [val] : []);
+}
 
 function tally(list, order) {
   const counts = {};
@@ -29,24 +55,53 @@ function avgNums(nums) {
   return nums.reduce((s, n) => s + n, 0) / nums.length;
 }
 
-function computeIntentShift(rows) {
+function computePairedMetrics(rows, keyA, keyB) {
   const paired = rows.filter(
-    (r) => typeof r.answers?.q3 === 'number' && typeof r.answers?.q5 === 'number'
+    (r) => typeof r.answers?.[keyA] === 'number' && typeof r.answers?.[keyB] === 'number'
   );
   const gearedPaired = paired.filter((r) => r.geared === true);
-  const q3Avg = avgNums(paired.map((r) => r.answers.q3));
-  const q5Avg = avgNums(paired.map((r) => r.answers.q5));
-  const gearedQ3Avg = avgNums(gearedPaired.map((r) => r.answers.q3));
-  const gearedQ5Avg = avgNums(gearedPaired.map((r) => r.answers.q5));
+  const avgA = avgNums(paired.map((r) => r.answers[keyA]));
+  const avgB = avgNums(paired.map((r) => r.answers[keyB]));
+  const gearedAvgA = avgNums(gearedPaired.map((r) => r.answers[keyA]));
+  const gearedAvgB = avgNums(gearedPaired.map((r) => r.answers[keyB]));
   return {
     pairedCount: paired.length,
     gearedPairedCount: gearedPaired.length,
-    q3Avg,
-    q5Avg,
-    delta: q3Avg !== null && q5Avg !== null ? q5Avg - q3Avg : null,
-    gearedQ3Avg,
-    gearedQ5Avg,
-    gearedDelta: gearedQ3Avg !== null && gearedQ5Avg !== null ? gearedQ5Avg - gearedQ3Avg : null,
+    avgA,
+    avgB,
+    diff: avgA !== null && avgB !== null ? avgB - avgA : null,
+    gearedAvgA,
+    gearedAvgB,
+    gearedDiff: gearedAvgA !== null && gearedAvgB !== null ? gearedAvgB - gearedAvgA : null,
+  };
+}
+
+function computeIntentShift(rows) {
+  const m = computePairedMetrics(rows, 'q3', 'q5');
+  return {
+    pairedCount: m.pairedCount,
+    gearedPairedCount: m.gearedPairedCount,
+    q3Avg: m.avgA,
+    q5Avg: m.avgB,
+    delta: m.diff,
+    gearedQ3Avg: m.gearedAvgA,
+    gearedQ5Avg: m.gearedAvgB,
+    gearedDelta: m.gearedDiff,
+  };
+}
+
+function computeBrandDiscount(rows) {
+  // Q7 (stored as answers.q5) minus Q11 is the new-brand discount.
+  const m = computePairedMetrics(rows, 'q11', 'q5');
+  return {
+    pairedCount: m.pairedCount,
+    gearedPairedCount: m.gearedPairedCount,
+    q7Avg: m.avgB,
+    q11Avg: m.avgA,
+    discount: m.diff,
+    gearedQ7Avg: m.gearedAvgB,
+    gearedQ11Avg: m.gearedAvgA,
+    gearedDiscount: m.gearedDiff,
   };
 }
 
@@ -75,10 +130,11 @@ export default async function handler(req, res) {
       ? completed.reduce((s, r) => s + (r.durationSec || 0), 0) / completed.length / 60
       : 0;
     const under60s = rows.filter((r) => Array.isArray(r.flags) && r.flags.includes('fast_under_60s')).length;
+    const brandTrapCount = rows.filter((r) => Array.isArray(r.flags) && r.flags.includes('false_brand_claim')).length;
     const gearedCount = rows.filter((r) => r.geared === true).length;
 
     const funnel = FUNNEL_STEPS.map((s) => [
-      s === 'thanks' ? 'Completed' : s === 'reveal' ? 'Reveal' : s.toUpperCase(),
+      STEP_LABELS[s] || s.toUpperCase(),
       rows.filter((r) => Array.isArray(r.reached) && r.reached.includes(s)).length,
     ]);
 
@@ -105,7 +161,7 @@ export default async function handler(req, res) {
         .map((r) => r.timings?.[step])
         .filter((v) => typeof v === 'number' && v >= 0);
       return [
-        step === 'reveal' ? 'Reveal' : step.toUpperCase(),
+        STEP_LABELS[step] || step.toUpperCase(),
         vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) / 100) / 10 : 0,
       ];
     });
@@ -131,12 +187,12 @@ export default async function handler(req, res) {
       };
     });
 
-    const q4Lists = rows.map((r) => (
-      Array.isArray(r.answers?.q4)
-        ? r.answers.q4
-        : (r.answers?.q4 ? [r.answers.q4] : [])
-    ));
+    const q4Lists = rows.map((r) => toList(r.answers?.q4));
     const q4Respondents = q4Lists.filter((list) => list.length > 0).length;
+    const brandsLists = rows.map((r) => toList(r.answers?.brands));
+    const brandsRespondents = brandsLists.filter((list) => list.length > 0).length;
+    const q12Lists = rows.map((r) => toList(r.answers?.q12));
+    const q12Respondents = q12Lists.filter((list) => list.length > 0).length;
 
     return sendJson(res, 200, {
       summary: {
@@ -145,21 +201,28 @@ export default async function handler(req, res) {
         partial: rows.filter((r) => r.status === 'partial').length,
         avgMin,
         under60s,
+        brandTrapCount,
         gearedCount,
         q4Respondents,
+        brandsRespondents,
+        q12Respondents,
         duplicatePhone: all.length - rows.length,
         totalRaw: all.length,
         contactsCount: rawContacts.length,
         archiveCount,
       },
       intentShift: computeIntentShift(rows),
+      brandDiscount: computeBrandDiscount(rows),
       charts: {
         funnel,
         q4: tally(q4Lists.flat(), Q4_ORDER),
+        budget: tally(rows.map((r) => r.answers?.budget), BUDGET_OPTIONS),
+        brands: tally(brandsLists.flat(), BRAND_ORDER),
         q7: tally(rows.map((r) => r.answers?.q7), Q7_ORDER),
         q7b: tally(rows.map((r) => r.answers?.q7b), Q7B_ORDER),
         q8: tally(rows.map((r) => r.answers?.q8), Q8_OPTIONS),
         q9,
+        q12: tally(q12Lists.flat(), Q12_OPTIONS),
         q10: tally(rows.map((r) => r.answers?.q10), Q10_OPTIONS),
         byClass: tally(rows.map((r) => r.answers?.q1), Q1_ORDER),
         byAge: tally(rows.map((r) => (r.answers?.age ? ageBand(r.answers.age) : null)), AGE_BANDS),

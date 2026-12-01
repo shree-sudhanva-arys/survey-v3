@@ -1,19 +1,45 @@
 // Single source for survey wording. Change wording here and in the brief together.
 
-export const STEPS = ['intro', 'q1', 'q2', 'q3', 'q4', 'reveal', 'q5', 'q7', 'q8', 'q9', 'q10', 'thanks'];
+export const STEPS = [
+  'intro', 'q1', 'q2', 'q3', 'q4', 'budget', 'brands', 'reveal',
+  'q5', 'q7', 'q8', 'q9', 'q11', 'q12', 'q10', 'thanks',
+];
 
-export const PROGRESS = { intro: 0, q1: 1, q2: 2, q3: 3, q4: 4, reveal: 4, q5: 5, q7: 6, q8: 7, q9: 8, q10: 9, thanks: 9 };
+export const TOTAL_QUESTIONS = 13;
+
+export const PROGRESS = {
+  intro: 0,
+  q1: 1,
+  q2: 2,
+  q3: 3,
+  q4: 4,
+  budget: 5,
+  brands: 6,
+  reveal: 6,
+  q5: 7,
+  q7: 8,
+  q8: 9,
+  q9: 10,
+  q11: 11,
+  q12: 12,
+  q10: 13,
+  thanks: 13,
+};
 
 export const QUESTION_LABELS = {
   q1: 'Question 1',
   q2: 'Question 2',
   q3: 'Question 3',
   q4: 'Question 4',
-  q5: 'Question 5',
-  q7: 'Question 6',
-  q8: 'Question 7',
-  q9: 'Question 8',
-  q10: 'Question 9',
+  budget: 'Question 5',
+  brands: 'Question 6',
+  q5: 'Question 7',
+  q7: 'Question 8',
+  q8: 'Question 9',
+  q9: 'Question 10',
+  q11: 'Question 11',
+  q12: 'Question 12',
+  q10: 'Question 13',
 };
 
 export const Q1_OPTIONS = [
@@ -42,6 +68,30 @@ export const Q4_OPTIONS = [
 ];
 export const Q4_LAST = "Nothing, I'd buy one today";
 
+export const BUDGET_OPTIONS = [
+  'Under Rs 1.5 lakh',
+  'Rs 1.5–2.5 lakh',
+  'Rs 2.5–4 lakh',
+  'Rs 4–8 lakh',
+  'Over Rs 8 lakh',
+];
+
+export const BRAND_TRAP = 'Kovak';
+export const BRAND_OPTIONS = [
+  'Ultraviolette',
+  'Raptee',
+  'Matter',
+  'Royal Enfield Flying Flea',
+  'Ola Electric',
+  'Revolt',
+  'Oben',
+  'Tork',
+  'Zero',
+  BRAND_TRAP,
+];
+export const BRAND_OTHER = 'Other';
+export const BRAND_NONE = 'None of these';
+
 export const Q7_OPTIONS = [
   { id: 'this', label: 'This bike: the feel of petrol, the punch of electric' },
   { id: 'petrol', label: 'A petrol bike: the sound, the smell, the clutch' },
@@ -59,6 +109,19 @@ export const Q8_OPTIONS = [
   'One switch for everything',
   'Separate switches for clutch and gears',
   'Twist and go, I just like knowing I can',
+];
+
+export const Q12_OPTIONS = [
+  '8-year battery warranty',
+  'Buyback at 50% after 3 years',
+  'Service centre within 10 km',
+  'Doorstep service',
+  'A week-long test ride',
+  'Refundable booking deposit',
+  'Verdict from a reviewer I trust',
+  'Backing from a big two-wheeler maker',
+  'Independent battery-safety certificate',
+  'Feedback from owners',
 ];
 
 export const Q10_OPTIONS = [

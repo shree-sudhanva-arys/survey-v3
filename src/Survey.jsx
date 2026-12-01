@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  STEPS, PROGRESS, QUESTION_LABELS, Q1_OPTIONS, CITIES, Q4_OPTIONS, Q4_LAST, Q7_OPTIONS, Q7_LAST, Q7B_OPTIONS,
-  Q8_OPTIONS, Q10_OPTIONS, CONSENT_TEXT, DEFAULT_SETTINGS,
+  STEPS, TOTAL_QUESTIONS, PROGRESS, QUESTION_LABELS, Q1_OPTIONS, CITIES,
+  Q4_OPTIONS, Q4_LAST, BUDGET_OPTIONS, BRAND_OPTIONS, BRAND_OTHER, BRAND_NONE,
+  Q7_OPTIONS, Q7_LAST, Q7B_OPTIONS, Q8_OPTIONS, Q12_OPTIONS, Q10_OPTIONS,
+  CONSENT_TEXT, DEFAULT_SETTINGS,
 } from './config.js';
 import {
   getDeviceId, getDraftId, setDraftId, isDone, markDone, clearLocalSurveyState,
@@ -388,7 +390,7 @@ export default function Survey() {
 
   const cls = r?.cls || '150-200';
   const vals = settings.values[cls] || settings.values['150-200'];
-  const progress = ((PROGRESS[step] ?? 0) / 9) * 100;
+  const progress = ((PROGRESS[step] ?? 0) / TOTAL_QUESTIONS) * 100;
   const showBack = r && !NO_BACK.includes(step);
 
   nextHandler.current = null;
@@ -402,7 +404,7 @@ export default function Survey() {
       <>
 
         <div className="grow" />
-        <h1>9 questions. 3 minutes. We're building this for you.</h1>
+        <h1>{TOTAL_QUESTIONS} questions. 4 minutes. We're building this for you.</h1>
         {startErr && <p className="err">{startErr}</p>}
         <button className="cta" disabled={starting} onClick={start}>
           {starting ? 'Starting...' : 'Start Survey'}
@@ -492,6 +494,61 @@ export default function Survey() {
           onPick={toggle}
         />
         <button type="button" className="cta" disabled={selected.length === 0} onClick={next}>OK</button>
+      </>
+    );
+  }
+
+  if (step === 'budget') {
+    body = (
+      <>
+        <h1>What's your budget for your next bike, on-road?</h1>
+        <Choice options={BUDGET_OPTIONS} value={a.budget} onPick={(id) => pickAndGo('budget', id)} />
+      </>
+    );
+  }
+
+  if (step === 'brands') {
+    const order = orderFor('brands', () => [...shuffle(BRAND_OPTIONS), BRAND_OTHER, BRAND_NONE]);
+    const selected = Array.isArray(a.brands) ? a.brands : [];
+    const hasOther = selected.includes(BRAND_OTHER);
+    const otherText = a.brandsOther || '';
+    const toggle = (id) => {
+      if (id === BRAND_NONE) {
+        const nextList = selected.includes(BRAND_NONE) ? [] : [BRAND_NONE];
+        update({ answers: { ...a, brands: nextList, brandsOther: '' } });
+        return;
+      }
+      const clean = selected.filter((x) => x !== BRAND_NONE);
+      const nextList = clean.includes(id) ? clean.filter((x) => x !== id) : [...clean, id];
+      const nextOther = nextList.includes(BRAND_OTHER) ? otherText : '';
+      update({ answers: { ...a, brands: nextList, brandsOther: nextOther } });
+    };
+    const canContinue = selected.length > 0 && (!hasOther || otherText.trim().length > 0);
+    const next = () => {
+      if (!canContinue) return;
+      advance({}, { brands: selected, brandsOther: hasOther ? otherText.trim() : '' });
+    };
+    nextHandler.current = next;
+    body = (
+      <>
+        <h1>Which electric motorcycle brands do you know?</h1>
+        <p className="muted small" style={{ marginTop: -20, marginBottom: 20 }}>
+          Tick all that apply
+        </p>
+        <Choice options={order} value={selected} onPick={toggle} />
+        {hasOther && (
+          <label className="field" style={{ marginTop: 18 }}>
+            <span>Other brand</span>
+            <input
+              value={otherText}
+              maxLength={120}
+              placeholder="Type brand name"
+              onChange={(e) => setAnswer('brandsOther', e.target.value)}
+              autoFocus
+            />
+          </label>
+        )}
+        <button type="button" className="cta" disabled={!canContinue} onClick={next}>OK</button>
       </>
     );
   }
@@ -625,6 +682,45 @@ export default function Survey() {
           <button className="pill" onClick={() => answer('Yes')}>Yes</button>
           <button className="pill" onClick={() => answer('No')}>No</button>
         </div>
+      </>
+    );
+  }
+
+  if (step === 'q11') {
+    body = (
+      <>
+        <h1>Same bike, same price. But it's from a big two-wheeler brand you already know. How likely would you buy it?</h1>
+        <Scale value={a.q11} onPick={(v) => pickAndGo('q11', v)} lo="no chance" hi="definitely" />
+      </>
+    );
+  }
+
+  if (step === 'q12') {
+    const order = orderFor('q12', () => shuffle(Q12_OPTIONS));
+    const selected = Array.isArray(a.q12) ? a.q12 : [];
+    const atMax = selected.length >= 3;
+    const toggle = (id) => {
+      let nextList;
+      if (selected.includes(id)) nextList = selected.filter((x) => x !== id);
+      else if (selected.length < 3) nextList = [...selected, id];
+      else return;
+      setAnswer('q12', nextList);
+    };
+    const next = () => selected.length > 0 && advance({}, { q12: selected });
+    nextHandler.current = next;
+    body = (
+      <>
+        <h1>What would make you comfortable buying from a company you don't know?</h1>
+        <p className="muted small" style={{ marginTop: -20, marginBottom: 20 }}>
+          Pick up to 3 ({selected.length}/3)
+        </p>
+        <Choice
+          options={order}
+          value={selected}
+          isDisabled={(id, on) => atMax && !on}
+          onPick={toggle}
+        />
+        <button type="button" className="cta" disabled={selected.length === 0} onClick={next}>OK</button>
       </>
     );
   }

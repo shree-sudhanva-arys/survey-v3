@@ -53,6 +53,9 @@ function mergePatch(prev = {}, next = {}) {
     if (out.answers.q7 && out.answers.q7 !== 'petrol') {
       delete out.answers.q7b;
     }
+    if (Array.isArray(out.answers.brands) && !out.answers.brands.includes('Other')) {
+      delete out.answers.brandsOther;
+    }
   }
   if (prev.orders || next.orders) {
     out.orders = { ...(prev.orders || {}), ...(next.orders || {}) };
